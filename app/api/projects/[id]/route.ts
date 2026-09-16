@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { UpdateProjectInputSchema } from "@/types";
+import { UpdateProjectInputSchema, validateHeroProject } from "@/types";
 import { generateUniqueSlug } from "@/utils/slugify";
 import { getCorsHeaders } from "@/lib/cors";
 
@@ -92,6 +92,50 @@ export async function PUT(req: NextRequest, { params }: RouteParams) {
     }
 
     const updates: Record<string, unknown> = { ...parseResult.data };
+
+    // Fetch existing project state if needed for validation
+    if (updates.is_hero === true || updates.published === false) {
+      const { data: existingProject } = await supabase
+        .from("projects")
+        .select("published, video_url, is_hero")
+        .eq("id", id)
+        .single();
+
+      if (updates.is_hero === true) {
+        const mergedPublished =
+          updates.published !== undefined
+            ? Boolean(updates.published)
+            : existingProject?.published;
+        const mergedVideoUrl =
+          updates.video_url !== undefined
+            ? String(updates.video_url)
+            : existingProject?.video_url;
+
+        const heroValidation = validateHeroProject({
+          is_hero: true,
+          published: mergedPublished,
+          video_url: mergedVideoUrl,
+        });
+
+        if (!heroValidation.valid) {
+          return NextResponse.json(
+            { success: false, error: heroValidation.error },
+            { status: 400 }
+          );
+        }
+
+        // STRICT SINGLE HERO ENFORCEMENT:
+        // Automatically unset is_hero = false on all other projects
+        await supabase
+          .from("projects")
+          .update({ is_hero: false })
+          .eq("is_hero", true)
+          .neq("id", id);
+      } else if (updates.published === false && existingProject?.is_hero) {
+        // Demote from hero if project is being unpublished
+        updates.is_hero = false;
+      }
+    }
 
     // If slug or title is provided, ensure unique slug excluding this project
     if (updates.slug || updates.title) {

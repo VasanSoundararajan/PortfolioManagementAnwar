@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getServerEnv } from "@/lib/env";
-import { isGoogleDriveConfigured } from "@/lib/google-drive";
+import { isImageKitConfigured } from "@/lib/imagekit";
 
 export async function GET() {
   try {
@@ -13,8 +13,8 @@ export async function GET() {
         timestamp: new Date().toISOString(),
         environment: env.NODE_ENV,
         integrations: {
-          googleDriveConfigured: isGoogleDriveConfigured(),
           supabaseConfigured: Boolean(env.SUPABASE_SERVICE_ROLE_KEY),
+          imagekitConfigured: isImageKitConfigured(),
         },
       },
       { status: 200 }

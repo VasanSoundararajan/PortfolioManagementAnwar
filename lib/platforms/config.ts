@@ -2,17 +2,17 @@ import { PlatformConfig } from "./types";
 
 export const PLATFORMS_CONFIG: PlatformConfig[] = [
   {
-    key: "google_drive",
-    name: "Google Drive",
+    key: "imagekit",
+    name: "ImageKit",
     category: "storage",
     urlKey: "video_url",
-    placeholder: "https://drive.google.com/file/d/.../preview",
-    badgeLabel: "Drive",
+    placeholder: "https://ik.imagekit.io/.../video.mp4",
+    badgeLabel: "ImageKit",
     colorClasses: {
-      badge: "bg-amber-950/80 text-amber-400 border-amber-800/60",
-      border: "border-amber-500/40",
-      text: "text-amber-400",
-      activeBg: "bg-amber-950/30",
+      badge: "bg-sky-950/80 text-sky-400 border-sky-800/60",
+      border: "border-sky-500/40",
+      text: "text-sky-400",
+      activeBg: "bg-sky-950/30",
     },
   },
   {

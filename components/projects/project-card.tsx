@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { formatDate } from "@/utils/formatters";
 import { PlatformIndicators } from "./platform-indicators";
-import { Play, ExternalLink, Film, Sparkles, Edit, Trash2 } from "lucide-react";
+import { Play, ExternalLink, Film, Sparkles, Edit, Trash2, Crown } from "lucide-react";
 
 export interface ProjectCardProps {
   project: VideoProject;
@@ -59,6 +59,12 @@ export function ProjectCard({ project, onDelete }: ProjectCardProps) {
 
         {/* Top Badges */}
         <div className="absolute top-3 left-3 flex items-center gap-2">
+          {project.is_hero && (
+            <Badge variant="warning" size="sm" className="gap-1 border-amber-500/50 bg-amber-950/90 text-amber-300 font-semibold shadow-lg shadow-amber-950/50">
+              <Crown className="h-3 w-3 text-amber-400 fill-amber-400/20" />
+              Hero
+            </Badge>
+          )}
           <Badge variant={project.published ? "success" : "warning"} size="sm">
             {project.published ? "Published" : "Draft"}
           </Badge>

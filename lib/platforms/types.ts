@@ -1,5 +1,5 @@
 export type PlatformKey =
-  | "google_drive"
+  | "imagekit"
   | "youtube"
   | "instagram"
   | "tiktok"

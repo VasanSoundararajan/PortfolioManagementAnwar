@@ -7,11 +7,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent } from "@/components/ui/card";
 import { PlatformPublishingPanel } from "@/components/projects/platform-publishing-panel";
+import { ThumbnailUploadPanel } from "@/components/projects/thumbnail-upload-panel";
 import { formatBytes, formatDate } from "@/utils/formatters";
 import {
   Film,
-  HardDrive,
-  Folder,
   ChevronRight,
   ArrowLeft,
   CheckCircle2,
@@ -19,22 +18,8 @@ import {
   Video,
   X,
   Sparkles,
+  Crown,
 } from "lucide-react";
-
-interface DriveFolderItem {
-  id: string;
-  name: string;
-}
-
-interface DriveVideoItem {
-  id: string;
-  name: string;
-  mimeType: string;
-  size?: number;
-  thumbnailLink?: string;
-  previewUrl?: string;
-  createdTime?: string;
-}
 
 interface ProjectFormProps {
   initialData?: Partial<VideoProject>;
@@ -62,6 +47,7 @@ export function ProjectForm({
     sort_order: initialData?.sort_order ?? 0,
     featured: initialData?.featured ?? false,
     published: initialData?.published ?? true,
+    is_hero: initialData?.is_hero ?? false,
     instagram_url: initialData?.instagram_url || "",
     youtube_url: initialData?.youtube_url || "",
     tiktok_url: initialData?.tiktok_url || "",
@@ -75,14 +61,28 @@ export function ProjectForm({
     null
   );
 
-  // Google Drive Browser State
-  const [isDrivePickerOpen, setIsDrivePickerOpen] = useState(false);
-  const [driveLoading, setDriveLoading] = useState(false);
-  const [driveError, setDriveError] = useState<string | null>(null);
-  const [driveFolders, setDriveFolders] = useState<DriveFolderItem[]>([]);
-  const [driveVideos, setDriveVideos] = useState<DriveVideoItem[]>([]);
-  const [folderHistory, setFolderHistory] = useState<{ id: string; name: string }[]>([]);
-  const [currentFolderId, setCurrentFolderId] = useState<string | undefined>(undefined);
+  const [isUploadingVideo, setIsUploadingVideo] = useState(false);
+  const [isUploadingThumbnail, setIsUploadingThumbnail] = useState(false);
+
+  const handleVideoUploaded = ({ url, name }: { url: string; file: File; name: string }) => {
+    const cleanName = name.replace(/\.[^/.]+$/, "");
+    const generatedSlug = cleanName
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/(^-|-$)/g, "");
+
+    setFormData((prev) => ({
+      ...prev,
+      title: prev.title || cleanName,
+      slug: prev.slug || generatedSlug,
+      video_url: url,
+    }));
+
+    setFeedback({
+      type: "success",
+      message: `Video "${name}" uploaded directly to ImageKit successfully!`,
+    });
+  };
 
   const handleTitleChange = (val: string) => {
     setFormData((prev) => ({
@@ -104,79 +104,28 @@ export function ProjectForm({
     }));
   };
 
-  const loadDriveContents = async (folderId?: string) => {
-    setDriveLoading(true);
-    setDriveError(null);
-
-    try {
-      const query = folderId ? `?folderId=${encodeURIComponent(folderId)}` : "";
-      const res = await fetch(`/api/google-drive/browse${query}`);
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        setDriveError(data.error || "Failed to load Google Drive contents.");
-        setDriveFolders([]);
-        setDriveVideos([]);
-        return;
-      }
-
-      setDriveFolders(data.data.folders || []);
-      setDriveVideos(data.data.videos || []);
-      setCurrentFolderId(data.data.currentFolderId);
-    } catch (err) {
-      setDriveError(err instanceof Error ? err.message : "Error querying Google Drive.");
-    } finally {
-      setDriveLoading(false);
-    }
-  };
-
-  const handleOpenDrivePicker = () => {
-    setIsDrivePickerOpen(true);
-    setFolderHistory([{ id: "", name: "Portfolio Root" }]);
-    loadDriveContents();
-  };
-
-  const handleNavigateIntoFolder = (folder: DriveFolderItem) => {
-    setFolderHistory((prev) => [...prev, folder]);
-    loadDriveContents(folder.id);
-  };
-
-  const handleNavigateUp = () => {
-    if (folderHistory.length <= 1) return;
-    const newHistory = [...folderHistory];
-    newHistory.pop();
-    const parent = newHistory[newHistory.length - 1];
-    setFolderHistory(newHistory);
-    loadDriveContents(parent.id || undefined);
-  };
-
-  const handleSelectDriveVideo = (video: DriveVideoItem) => {
-    const cleanName = video.name.replace(/\.[^/.]+$/, "");
-    const generatedSlug = cleanName
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, "-")
-      .replace(/(^-|-$)/g, "");
-
-    setFormData((prev) => ({
-      ...prev,
-      title: prev.title || cleanName,
-      slug: prev.slug || generatedSlug,
-      video_url: video.previewUrl || `https://drive.google.com/file/d/${video.id}/preview`,
-      drive_file_id: video.id,
-      thumbnail_url: prev.thumbnail_url || video.thumbnailLink || "",
-    }));
-
-    setIsDrivePickerOpen(false);
-    setFeedback({
-      type: "success",
-      message: `Selected Google Drive asset: ${video.name}`,
-    });
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormErrors({});
     setFeedback(null);
+
+    // Validation for Hero selection
+    if (formData.is_hero) {
+      if (!formData.published) {
+        setFeedback({
+          type: "error",
+          message: "The project must be published before it can be used as the Portfolio Hero.",
+        });
+        return;
+      }
+      if (!formData.video_url || !formData.video_url.trim()) {
+        setFeedback({
+          type: "error",
+          message: "A master video is required before this project can be used as the Portfolio Hero.",
+        });
+        return;
+      }
+    }
 
     const payload = {
       title: formData.title,
@@ -189,6 +138,7 @@ export function ProjectForm({
       sort_order: Number(formData.sort_order) || 0,
       featured: formData.featured,
       published: formData.published,
+      is_hero: formData.is_hero,
       instagram_url: formData.instagram_url || null,
       youtube_url: formData.youtube_url || null,
       tiktok_url: formData.tiktok_url || null,
@@ -234,17 +184,6 @@ export function ProjectForm({
         </Link>
 
         <div className="flex items-center gap-3">
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={handleOpenDrivePicker}
-            className="gap-1.5 text-xs text-violet-300 border-violet-500/30 hover:text-white"
-          >
-            <HardDrive className="h-4 w-4 text-violet-400" />
-            <span>Import from Drive</span>
-          </Button>
-
           {mode === "edit" && onDeleteRequest && (
             <Button
               type="button"
@@ -368,28 +307,25 @@ export function ProjectForm({
                 onChange={(key, val) =>
                   setFormData((prev) => ({ ...prev, [key]: val }))
                 }
-                onOpenDrivePicker={handleOpenDrivePicker}
+                onVideoUploaded={handleVideoUploaded}
+                isUploadingVideo={isUploadingVideo}
+                setIsUploadingVideo={setIsUploadingVideo}
+                projectSlug={formData.slug}
+                projectTitle={formData.title}
                 errors={formErrors}
               />
             </div>
 
-            {/* Poster Thumbnail & Asset Details */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-2 border-t border-zinc-800/60">
-              <Input
-                label="Thumbnail Image URL (optional)"
-                placeholder="https://images.unsplash.com/... or cloud image"
+            {/* Poster Thumbnail Details */}
+            <div className="pt-2 border-t border-zinc-800/60">
+              <ThumbnailUploadPanel
                 value={formData.thumbnail_url}
-                onChange={(e) => setFormData({ ...formData, thumbnail_url: e.target.value })}
+                onChange={(url) => setFormData((prev) => ({ ...prev, thumbnail_url: url }))}
+                isUploadingThumbnail={isUploadingThumbnail}
+                setIsUploadingThumbnail={setIsUploadingThumbnail}
+                projectSlug={formData.slug}
+                projectTitle={formData.title}
                 error={formErrors.thumbnail_url?.[0]}
-                hint="Custom poster image displayed on showcase cards"
-              />
-
-              <Input
-                label="Google Drive File ID (optional)"
-                placeholder="e.g. 1rSm6q0hUbLBMaKath0Aplu4LKUdjG2wL"
-                value={formData.drive_file_id}
-                onChange={(e) => setFormData({ ...formData, drive_file_id: e.target.value })}
-                hint="Auto-linked when selecting a file from Google Drive"
               />
             </div>
 
@@ -427,11 +363,55 @@ export function ProjectForm({
                   <input
                     type="checkbox"
                     checked={formData.published}
-                    onChange={(e) => setFormData({ ...formData, published: e.target.checked })}
+                    onChange={(e) => {
+                      const val = e.target.checked;
+                      setFormData((prev) => ({
+                        ...prev,
+                        published: val,
+                        is_hero: val ? prev.is_hero : false,
+                      }));
+                    }}
                     className="rounded border-zinc-700 bg-zinc-800 text-indigo-600 focus:ring-0"
                   />
                   <span>Published (Publicly Visible)</span>
                 </label>
+
+                <div className="flex flex-col gap-0.5">
+                  <label className="flex items-center gap-2 cursor-pointer text-xs text-zinc-200 select-none font-medium">
+                    <input
+                      type="checkbox"
+                      checked={formData.is_hero}
+                      onChange={(e) => {
+                        const checked = e.target.checked;
+                        if (checked) {
+                          if (!formData.published) {
+                            setFeedback({
+                              type: "error",
+                              message: "The project must be published before it can be used as the Portfolio Hero.",
+                            });
+                            return;
+                          }
+                          if (!formData.video_url || !formData.video_url.trim()) {
+                            setFeedback({
+                              type: "error",
+                              message: "A master video is required before this project can be used as the Portfolio Hero.",
+                            });
+                            return;
+                          }
+                        }
+                        setFormData((prev) => ({ ...prev, is_hero: checked }));
+                      }}
+                      className="rounded border-amber-600/70 bg-zinc-800 text-amber-500 focus:ring-0"
+                    />
+                    <span className="flex items-center gap-1.5 text-amber-300">
+                      <Crown className="h-3.5 w-3.5 text-amber-400" />
+                      Use as Portfolio Hero
+                    </span>
+                  </label>
+                  <span className="text-[10px] text-zinc-500 ml-5">
+                    Display this project's video in the main portfolio hero section (only 1 active hero allowed)
+                  </span>
+                </div>
               </div>
 
               <div className="flex items-center gap-3">
@@ -445,6 +425,7 @@ export function ProjectForm({
                   variant="primary"
                   size="md"
                   isLoading={isSubmitting}
+                  disabled={isSubmitting || isUploadingVideo || isUploadingThumbnail}
                 >
                   {mode === "create" ? "Publish Project" : "Save Changes"}
                 </Button>
@@ -453,206 +434,6 @@ export function ProjectForm({
           </form>
         </CardContent>
       </Card>
-
-      {/* Google Drive Portfolio Browser Modal */}
-      {isDrivePickerOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-zinc-950/85 backdrop-blur-md animate-in fade-in duration-200">
-          <div className="relative w-full max-w-3xl max-h-[85vh] flex flex-col rounded-2xl border border-zinc-800 bg-zinc-900 shadow-2xl overflow-hidden">
-            {/* Header */}
-            <div className="p-6 border-b border-zinc-800/80 flex items-center justify-between bg-zinc-950/40">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-violet-600/20 text-violet-400 border border-violet-500/30">
-                  <HardDrive className="h-5 w-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-white">Google Drive Portfolio Browser</h3>
-                  <p className="text-xs text-zinc-400">
-                    Browse folders and select video reels (mp4, mov, webm, m4v)
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setIsDrivePickerOpen(false)}
-                className="text-zinc-400 hover:text-zinc-100 transition-colors p-1"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {/* Breadcrumb Path & Navigation Bar */}
-            <div className="px-6 py-3 border-b border-zinc-800/60 bg-zinc-900/90 flex items-center justify-between gap-4 text-xs">
-              <div className="flex items-center gap-2 overflow-x-auto scrollbar-none">
-                {folderHistory.length > 1 && (
-                  <button
-                    onClick={handleNavigateUp}
-                    className="flex items-center gap-1 text-zinc-400 hover:text-white mr-2"
-                  >
-                    <ArrowLeft className="h-3.5 w-3.5" />
-                    <span>Back</span>
-                  </button>
-                )}
-                {folderHistory.map((item, idx) => (
-                  <React.Fragment key={idx}>
-                    {idx > 0 && <ChevronRight className="h-3 w-3 text-zinc-600 shrink-0" />}
-                    <span
-                      className={
-                        idx === folderHistory.length - 1
-                          ? "text-zinc-100 font-semibold truncate max-w-[160px]"
-                          : "text-zinc-500 truncate max-w-[120px]"
-                      }
-                    >
-                      {item.name}
-                    </span>
-                  </React.Fragment>
-                ))}
-              </div>
-
-              {currentFolderId && (
-                <span className="text-[10px] font-mono text-zinc-500 shrink-0">
-                  ID: {currentFolderId.slice(0, 10)}...
-                </span>
-              )}
-            </div>
-
-            {/* Main Content */}
-            <div className="flex-1 p-6 overflow-y-auto space-y-6">
-              {driveLoading ? (
-                <div className="py-16 text-center text-xs text-zinc-500 space-y-2">
-                  <div className="inline-block animate-spin h-6 w-6 border-2 border-violet-500 border-t-transparent rounded-full mb-2" />
-                  <p>Querying Google Drive Portfolio folder...</p>
-                </div>
-              ) : driveError ? (
-                <div className="rounded-xl border border-red-900/60 bg-red-950/40 p-6 text-center space-y-3">
-                  <AlertCircle className="h-8 w-8 text-red-400 mx-auto" />
-                  <h4 className="text-sm font-semibold text-red-200">Google Drive Connection Notice</h4>
-                  <p className="text-xs text-red-300 max-w-md mx-auto leading-relaxed">
-                    {driveError}
-                  </p>
-                  <div className="pt-2">
-                    <a
-                      href="/api/auth/google"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-2 text-xs font-semibold bg-violet-600 hover:bg-violet-500 text-white px-4 py-2 rounded-lg transition-colors shadow-lg shadow-violet-600/20"
-                    >
-                      <span>Authorize with Google OAuth</span>
-                      <ChevronRight className="h-3.5 w-3.5" />
-                    </a>
-                  </div>
-                </div>
-              ) : (
-                <>
-                  {/* Folders Section */}
-                  {driveFolders.length > 0 && (
-                    <div className="space-y-2.5">
-                      <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-                        <Folder className="h-3.5 w-3.5 text-amber-400" />
-                        <span>Folders ({driveFolders.length})</span>
-                      </h4>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
-                        {driveFolders.map((folder) => (
-                          <button
-                            key={folder.id}
-                            onClick={() => handleNavigateIntoFolder(folder)}
-                            className="flex items-center gap-3 p-3 rounded-lg border border-zinc-800/80 bg-zinc-950/50 hover:bg-zinc-800/60 hover:border-zinc-700 transition-all text-left group"
-                          >
-                            <Folder className="h-5 w-5 text-amber-400 group-hover:scale-105 transition-transform shrink-0" />
-                            <span className="text-xs font-medium text-zinc-200 truncate group-hover:text-white">
-                              {folder.name}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Videos Section */}
-                  <div className="space-y-2.5">
-                    <h4 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 flex items-center gap-1.5">
-                      <Video className="h-3.5 w-3.5 text-violet-400" />
-                      <span>Video Assets ({driveVideos.length})</span>
-                    </h4>
-
-                    {driveVideos.length > 0 ? (
-                      <div className="space-y-2.5">
-                        {driveVideos.map((video) => (
-                          <div
-                            key={video.id}
-                            className="flex items-center justify-between p-3 rounded-xl border border-zinc-800/80 bg-zinc-950/50 hover:border-zinc-700 transition-all gap-4"
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className="h-12 w-20 rounded-lg overflow-hidden bg-zinc-800 shrink-0 flex items-center justify-center">
-                                {video.thumbnailLink ? (
-                                  /* eslint-disable-next-line @next/next/no-img-element */
-                                  <img
-                                    src={video.thumbnailLink}
-                                    alt={video.name}
-                                    className="h-full w-full object-cover"
-                                  />
-                                ) : (
-                                  <Film className="h-5 w-5 text-zinc-600" />
-                                )}
-                              </div>
-                              <div className="min-w-0">
-                                <h5 className="text-xs font-semibold text-zinc-200 truncate" title={video.name}>
-                                  {video.name}
-                                </h5>
-                                <div className="flex items-center gap-2 text-[11px] text-zinc-500 mt-0.5">
-                                  <span>{video.size ? formatBytes(video.size) : "Video"}</span>
-                                  <span>•</span>
-                                  <span className="uppercase">{video.mimeType.split("/")[1] || "mp4"}</span>
-                                  {video.createdTime && (
-                                    <>
-                                      <span>•</span>
-                                      <span>{formatDate(video.createdTime)}</span>
-                                    </>
-                                  )}
-                                </div>
-                              </div>
-                            </div>
-
-                            <Button
-                              type="button"
-                              variant="primary"
-                              size="sm"
-                              onClick={() => handleSelectDriveVideo(video)}
-                              className="text-xs gap-1.5 py-1 px-3 shrink-0"
-                            >
-                              <CheckCircle2 className="h-3.5 w-3.5" />
-                              <span>Select Asset</span>
-                            </Button>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="p-8 text-center border border-dashed border-zinc-800 rounded-xl bg-zinc-950/30">
-                        <Video className="h-6 w-6 text-zinc-600 mx-auto" />
-                        <p className="mt-2 text-xs text-zinc-400 font-medium">No video files in this folder</p>
-                        <p className="text-[11px] text-zinc-500 mt-0.5">
-                          Upload .mp4, .mov, .webm, or .m4v videos to this Google Drive folder.
-                        </p>
-                      </div>
-                    )}
-                  </div>
-                </>
-              )}
-            </div>
-
-            {/* Footer */}
-            <div className="p-4 border-t border-zinc-800/80 bg-zinc-950/60 flex items-center justify-between text-xs text-zinc-500">
-              <span>Streams directly from Google Drive CDN</span>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setIsDrivePickerOpen(false)}
-              >
-                Close
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { getCorsHeaders } from "@/lib/cors";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -35,24 +36,19 @@ export async function updateSession(request: NextRequest) {
 
   // Handle CORS for /api routes
   if (pathname.startsWith("/api")) {
-    const allowedOrigin = process.env.CORS_ORIGIN || "http://localhost:3000";
+    const corsHeaders = getCorsHeaders(request.headers.get("origin"));
 
     // Preflight OPTIONS request
     if (request.method === "OPTIONS") {
       return new NextResponse(null, {
         status: 204,
-        headers: {
-          "Access-Control-Allow-Origin": allowedOrigin,
-          "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-          "Access-Control-Allow-Headers": "Content-Type, Authorization",
-          "Access-Control-Max-Age": "86400",
-        },
+        headers: corsHeaders,
       });
     }
 
-    supabaseResponse.headers.set("Access-Control-Allow-Origin", allowedOrigin);
-    supabaseResponse.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-    supabaseResponse.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+    Object.entries(corsHeaders).forEach(([key, value]) => {
+      supabaseResponse.headers.set(key, value);
+    });
     return supabaseResponse;
   }
 

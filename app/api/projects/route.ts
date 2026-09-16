@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
-import { CreateProjectInputSchema, VideoProject } from "@/types";
+import { CreateProjectInputSchema, VideoProject, validateHeroProject } from "@/types";
 import { generateUniqueSlug } from "@/utils/slugify";
 import { getCorsHeaders } from "@/lib/cors";
 
@@ -17,6 +17,7 @@ const FALLBACK_PROJECTS: VideoProject[] = [
     sort_order: 1,
     featured: true,
     published: true,
+    is_hero: false,
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   },
@@ -31,6 +32,7 @@ const FALLBACK_PROJECTS: VideoProject[] = [
     sort_order: 2,
     featured: true,
     published: true,
+    is_hero: false,
     created_at: new Date(Date.now() - 86400000 * 3).toISOString(),
     updated_at: new Date(Date.now() - 86400000 * 3).toISOString(),
   },
@@ -45,8 +47,24 @@ const FALLBACK_PROJECTS: VideoProject[] = [
     sort_order: 3,
     featured: false,
     published: true,
+    is_hero: false,
     created_at: new Date(Date.now() - 86400000 * 7).toISOString(),
     updated_at: new Date(Date.now() - 86400000 * 7).toISOString(),
+  },
+  {
+    id: "proj-4",
+    title: "Luminary Horizon - ImageKit Reel",
+    slug: "luminary-horizon-imagekit",
+    description: "Cinematic commercial showcase streaming via ImageKit CDN with auto-extracted poster frame.",
+    category: "Commercial",
+    video_url: "https://ik.imagekit.io/dzho4orn1/portfolio/videos/luminary-horizon.mp4",
+    thumbnail_url: "https://ik.imagekit.io/dzho4orn1/portfolio/videos/luminary-horizon.mp4/ik-thumbnail.jpg",
+    sort_order: 4,
+    featured: true,
+    published: true,
+    is_hero: false,
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
   },
 ];
 
@@ -173,6 +191,32 @@ export async function POST(req: NextRequest) {
 
     const validated = parseResult.data;
 
+    // Validate hero requirements if marked as hero
+    const heroValidation = validateHeroProject({
+      is_hero: validated.is_hero,
+      published: validated.published,
+      video_url: validated.video_url,
+    });
+
+    if (!heroValidation.valid) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: heroValidation.error,
+        },
+        { status: 400 }
+      );
+    }
+
+    // STRICT SINGLE HERO ENFORCEMENT:
+    // If this project is selected as hero, automatically unset is_hero = false on all other projects
+    if (validated.is_hero) {
+      await supabase
+        .from("projects")
+        .update({ is_hero: false })
+        .eq("is_hero", true);
+    }
+
     // Generate collision-safe unique slug
     const uniqueSlug = await generateUniqueSlug(
       supabase as unknown as Parameters<typeof generateUniqueSlug>[0],
@@ -190,6 +234,7 @@ export async function POST(req: NextRequest) {
       sort_order: validated.sort_order ?? 0,
       featured: validated.featured ?? false,
       published: validated.published ?? true,
+      is_hero: validated.is_hero ?? false,
       instagram_url: validated.instagram_url || null,
       youtube_url: validated.youtube_url || null,
       tiktok_url: validated.tiktok_url || null,

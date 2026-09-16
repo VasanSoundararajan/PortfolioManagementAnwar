@@ -18,7 +18,7 @@ export function PlatformIndicators({
   const platformStatuses = PLATFORMS_CONFIG.map((platform) => {
     let url: string | null | undefined = null;
 
-    if (platform.key === "google_drive") {
+    if (platform.key === "imagekit") {
       url = project.video_url;
     } else {
       url = (project as unknown as Record<string, string | null | undefined>)[platform.urlKey];

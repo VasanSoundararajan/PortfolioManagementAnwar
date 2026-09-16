@@ -12,6 +12,7 @@ export const VideoProjectSchema = z.object({
   sort_order: z.number().int().default(0),
   featured: z.boolean().default(false),
   published: z.boolean().default(true),
+  is_hero: z.boolean().default(false),
   
   // Multi-Platform Publishing URLs (Optional)
   instagram_url: z.string().trim().url("Valid Instagram URL").nullable().optional().or(z.literal("")),
@@ -38,6 +39,7 @@ export const CreateProjectInputSchema = z.object({
   sort_order: z.number().int().default(0),
   featured: z.boolean().default(false),
   published: z.boolean().default(true),
+  is_hero: z.boolean().default(false),
 
   // Multi-Platform Publishing URLs
   instagram_url: z.string().trim().url("Valid Instagram URL").nullable().optional().or(z.literal("")),
@@ -54,6 +56,34 @@ export const UpdateProjectInputSchema = CreateProjectInputSchema.partial().exten
   title: z.string().trim().min(1, "Title cannot be empty").optional(),
   video_url: z.string().trim().url("A valid video URL is required").optional(),
   category: z.string().trim().min(1, "Category cannot be empty").optional(),
+  is_hero: z.boolean().optional(),
 });
 
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInputSchema>;
+
+/**
+ * Business rule validator for Portfolio Hero projects:
+ * 1. Must be published.
+ * 2. Must have a master video URL.
+ */
+export function validateHeroProject(project: {
+  is_hero?: boolean;
+  published?: boolean;
+  video_url?: string | null;
+}): { valid: boolean; error?: string } {
+  if (project.is_hero) {
+    if (!project.published) {
+      return {
+        valid: false,
+        error: "The project must be published before it can be used as the Portfolio Hero.",
+      };
+    }
+    if (!project.video_url || !project.video_url.trim()) {
+      return {
+        valid: false,
+        error: "A master video is required before this project can be used as the Portfolio Hero.",
+      };
+    }
+  }
+  return { valid: true };
+}
